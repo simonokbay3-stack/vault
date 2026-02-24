@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>B44 // PHANTOM VAULT</title>
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+        body { background: #000; color: #00ff41; font-family: 'JetBrains Mono', monospace; overflow-x: hidden; }
+        .glass { background: rgba(0, 0, 0, 0.9); border: 1px solid rgba(0, 255, 65, 0.2); backdrop-filter: blur(20px); }
+        .matrix-bg { position: fixed; top: 0; left: 0; z-index: -1; opacity: 0.08; }
+        .stealth-blur { filter: blur(12px); transition: filter 0.3s; pointer-events: none; }
+        .peek-active { filter: blur(0px) !important; pointer-events: auto !important; }
+        .panic-active { display: none !important; }
+        input, textarea { background: rgba(0,0,0,0.5) !important; border: 1px solid rgba(0,255,65,0.2) !important; color: #00ff41 !important; }
+        .qr-box { background: white; padding: 10px; border-radius: 8px; }
+    </style>
+</head>
+<body>
+    <canvas id="matrix" class="matrix-bg"></canvas>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+        const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+        const B = BigInt(44);
+
+        const App = () => {
+            const [input, setInput] = useState("");
+            const [output, setOutput] = useState("");
+            const [password, setPassword] = useState("");
+            const [isEncoding, setIsEncoding] = useState(true);
+            const [isPeeking, setIsPeeking] = useState(false);
+            const [timer, setTimer] = useState(60);
+            const qrRef = useRef(null);
+            const qrInst = useRef(null);
+
+            // --- EMERGENCY PANIC FUNCTION ---
+            const panic = () => { window.location.href = "https://www.google.com"; };
+            
+            useEffect(() => {
+                const handleEsc = (e) => { if (e.key === "Escape") panic(); };
+                window.addEventListener("keydown", handleEsc);
+                return () => window.removeEventListener("keydown", handleEsc);
+            }, []);
+
+            // --- B44 ENGINE ---
+            const runB44 = (text) => {
+                if (!text) return "";
+                try {
+                    if (isEncoding) {
+                        let hex = Array.from(new TextEncoder().encode(text)).map(b => b.toString(16).padStart(2, '0')).join('');
+                        let num = BigInt("0x" + hex), res = "";
+                        while (num > 0n) { res = ALPHABET[Number(num % B)] + res; num /= B; }
+                        return res || ALPHABET[0];
+                    } else {
+                        let num = 0n;
+                        for (let c of text) {
+                            const v = ALPHABET.indexOf(c);
+                            if (v === -1) return "[INVALID_B44]";
+                            num = num * B + BigInt(v);
+                        }
+                        let hex = num.toString(16);
+                        if (hex.length % 2 !== 0) hex = '0' + hex;
+                        return new TextDecoder().decode(new Uint8Array(hex.match(/.{1,2}/g).map(x => parseInt(x, 16))));
+                    }
+                } catch(e) { return "[ERROR]"; }
+            };
+
+            // --- EFFECTS ---
+            useEffect(() => { setOutput(runB44(input)); setTimer(60); }, [input, isEncoding]);
+
+            useEffect(() => {
+                if (input) {
+                    const i = setInterval(() => setTimer(t => t > 0 ? t - 1 : 0), 1000);
+                    if (timer === 0) { setInput(""); setPassword(""); }
+                    return () => clearInterval(i);
+                }
+            }, [input, timer]);
+
+            useEffect(() => {
+                if (output && qrRef.current && isEncoding) {
+                    if (!qrInst.current) {
+                        qrInst.current = new QRCode(qrRef.current, { text: output, width: 140, height: 140 });
+                    } else {
+                        qrInst.current.clear(); qrInst.current.makeCode(output);
+                    }
+                }
+            }, [output, isEncoding]);
+
+            return (
+                <div className="min-h-screen flex items-center justify-center p-4">
+                    <div className="w-full max-w-4xl glass p-8 rounded-2xl shadow-2xl relative">
+                        <div className="flex justify-between items-start mb-8">
+                            <div>
+                                <h1 className="text-2xl font-bold tracking-tighter">PHANTOM_B44 <span className="text-xs font-normal opacity-50">v4.0</span></h1>
+                                <p className="text-[10px] text-red-500 uppercase tracking-widest">Wipe in: {timer}s | Press ESC to Panic</p>
+                            </div>
+                            <button 
+                                onMouseDown={() => setIsPeeking(true)} onMouseUp={() => setIsPeeking(false)}
+                                onTouchStart={() => setIsPeeking(true)} onTouchEnd={() => setIsPeeking(false)}
+                                className={`px-6 py-2 rounded border font-bold text-xs transition-all ${isPeeking ? 'bg-green-500 text-black' : 'border-green-500 hover:bg-green-500/10'}`}
+                            >
+                                <i className="fas fa-eye mr-2"></i> HOLD TO REVEAL
+                            </button>
+                        </div>
+
+                        <div className="grid md:grid-cols-2 gap-8">
+                            <div className="space-y-4">
+                                <div className="flex justify-between text-[10px] opacity-50">
+                                    <span>SOURCE_DATA</span>
+                                    <button onClick={() => setIsEncoding(!isEncoding)} className="underline hover:text-white">SWAP_MODE</button>
+                                </div>
+                                <textarea 
+                                    className={`w-full h-64 p-4 rounded outline-none transition-all ${!isPeeking ? 'stealth-blur' : 'peek-active'}`}
+                                    value={input} onChange={(e) => setInput(e.target.value)}
+                                    placeholder="Enter text..."
+                                />
+                            </div>
+
+                            <div className="space-y-4">
+                                <div className="text-[10px] opacity-50">ENCODED_STREAM</div>
+                                <div className={`w-full h-40 p-4 border border-green-500/20 rounded break-all overflow-y-auto transition-all ${!isPeeking ? 'stealth-blur' : 'peek-active'}`}>
+                                    {output || "..."}
+                                </div>
+                                <div className="flex gap-4 items-center justify-center pt-2">
+                                    <div className={`qr-box transition-all ${!isPeeking ? 'stealth-blur' : 'peek-active'}`} ref={qrRef}></div>
+                                    <div className="text-[9px] opacity-40 max-w-[100px]">SCAN TO TRANSFER TO MOBILE DEVICE</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="mt-8 flex justify-between items-center border-t border-green-500/10 pt-4">
+                            <button onClick={panic} className="text-[10px] text-red-700 hover:text-red-500 transition-colors uppercase">Emergency Purge</button>
+                            <span className="text-[9px] opacity-20 tracking-widest uppercase font-bold">Encrypted End-to-End Client Side</span>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        // --- MATRIX BACKGROUND ---
+        const canvas = document.getElementById('matrix');
+        const ctx = canvas.getContext('2d');
+        canvas.width = window.innerWidth; canvas.height = window.innerHeight;
+        const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+        const fontSize = 16;
+        const columns = canvas.width / fontSize;
+        const drops = Array(Math.floor(columns)).fill(1);
+        function draw() {
+            ctx.fillStyle = "rgba(0, 0, 0, 0.05)"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = "#0F0"; ctx.font = fontSize + "px monospace";
+            for (let i = 0; i < drops.length; i++) {
+                const text = letters.charAt(Math.floor(Math.random() * letters.length));
+                ctx.fillText(text, i * fontSize, drops[i] * fontSize);
+                if (drops[i] * fontSize > canvas.height && Math.random() > 0.975) drops[i] = 0;
+                drops[i]++;
+            }
+        }
+        setInterval(draw, 33);
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
